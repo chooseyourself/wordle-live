@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wordle History Checker</title>
+    <style>
+        body { 
+            font-family: 'Helvetica Neue', Arial, sans-serif; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+            background-color: #ffffff; 
+            margin: 0;
+        }
+
+        .container { 
+            background: white; 
+            padding: 2rem; 
+            /* Removed shadow for a cleaner, flatter Wordle look */
+            text-align: center; 
+            max-width: 400px;
+        }
+
+        h2 { margin-bottom: 10px; }
+        p { color: #666; margin-bottom: 30px; }
+
+        /* --- WORDLE TILE STYLES --- */
+        .input-group {
+            display: flex;
+            gap: 5px;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        .tile {
+            width: 60px;
+            height: 60px;
+            font-size: 2rem;
+            font-weight: bold;
+            text-align: center;
+            text-transform: uppercase;
+            border: 2px solid #d3d6da; /* Standard Wordle gray */
+            caret-color: transparent; /* Hides the blinking cursor */
+            outline: none;
+            color: #000;
+        }
+
+        /* Darker border when focused/active */
+        .tile:focus {
+            border-color: #878a8c;
+            animation: pulse 0.1s;
+        }
+
+        /* --- BUTTON & RESULT --- */
+        button { 
+            padding: 12px 30px; 
+            font-size: 1rem; 
+            font-weight: bold;
+            background-color: #538d4e; 
+            color: white; 
+            border: none; 
+            border-radius: 4px;
+            cursor: pointer; 
+            margin-top: 10px; 
+        }
+        
+        button:hover { background-color: #43703e; }
+
+        #result { 
+            margin-top: 30px; 
+            font-weight: bold; 
+            font-size: 1.1rem; 
+            min-height: 1.5em; 
+            padding: 10px;
+            border-radius: 4px;
+        }
+
+        .used { color: #fff; background-color: #c9b458; /* Yellow/Gold for "present" but in this context "used" */ }
+        .safe { color: #fff; background-color: #538d4e; /* Green for "safe" */ }
+        .error { color: #d32f2f; }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    
+    <h2>Wordle Checker</h2>
+    <p>Check if a word has appeared before.</p>
+    
+    <div class="input-group" id="tileContainer">
+        <input type="text" class="tile" maxlength="1" autofocus>
+        <input type="text" class="tile" maxlength="1">
+        <input type="text" class="tile" maxlength="1">
+        <input type="text" class="tile" maxlength="1">
+        <input type="text" class="tile" maxlength="1">
+    </div>
+
+    <button onclick="checkWord()">Check Word</button>
+
+    <div id="result"></div>
+</div>
+
+<script>
+    // --- 1. HANDLE TYPING LOGIC (Auto-advance & Backspace) ---
+    const tiles = document.querySelectorAll('.tile');
+
+    tiles.forEach((tile, index) => {
+        // Handle typing a character
+        tile.addEventListener('input', (e) => {
+            const val = e.target.value;
+            
+            // Ensure only letters are entered
+            if (!/^[a-zA-Z]$/.test(val)) {
+                e.target.value = '';
+                return;
+            }
+
+            // Move to next tile if we aren't at the end
+            if (val && index < 4) {
+                tiles[index + 1].focus();
+            }
+        });
+
+        // Handle Backspace
+        tile.addEventListener('keydown', (e) => {
+            if (e.key === 'Backspace') {
+                if (!tile.value && index > 0) {
+                    // If current tile is empty, move back and delete previous
+                    tiles[index - 1].focus();
+                    // We don't manually delete here, focus move allows natural deletion next press
+                    // But for smoother feel, many prefer:
+                    // tiles[index - 1].value = ''; 
+                } else if (tile.value) {
+                    tile.value = '';
+                }
+            }
+            
+            // Allow "Enter" key to trigger check
+            if (e.key === 'Enter') {
+                checkWord();
+            }
+        });
+        
+        // Handle Paste (e.g., pasting "CRANE")
+        tile.addEventListener('paste', (e) => {
+            e.preventDefault();
+            const pasteData = (e.clipboardData || window.clipboardData).getData('text').toUpperCase().replace(/[^A-Z]/g, '');
+            if (!pasteData) return;
+
+            // Fill tiles starting from current focus or just fill all from start
+            for (let i = 0; i < 5; i++) {
+                if (pasteData[i]) {
+                    tiles[i].value = pasteData[i];
+                }
+            }
+            // Focus the last filled tile or the 5th one
+            tiles[Math.min(pasteData.length, 4)].focus();
+        });
+    });
+
+
+    // --- 2. BACKEND CHECK LOGIC ---
+    async function checkWord() {
+        const resultDiv = document.getElementById('result');
+        
+        // Combine the 5 inputs into one string
+        let word = '';
+        tiles.forEach(tile => word += tile.value);
+        word = word.trim();
+
+        if (word.length !== 5) {
+            resultDiv.innerText = "Please enter all 5 letters.";
+            resultDiv.className = "error";
+            return;
+        }
+
+        resultDiv.innerText = "Checking...";
+        resultDiv.className = "";
+
+        try {
+            // Fetch from our backend using relative URL
+            const response = await fetch(`/check?word=${word}`);
+            const data = await response.json();
+
+            resultDiv.innerText = data.message;
+            
+            // Styling based on result
+            if (data.used) {
+                resultDiv.className = "used"; // Yellow/Gold background
+            } else {
+                resultDiv.className = "safe"; // Green background
+            }
+            
+        } catch (error) {
+            resultDiv.innerText = "Error connecting to server.";
+            resultDiv.className = "error";
+            console.error(error);
+        }
+    }
+</script>
+
+</body>
+</html>
